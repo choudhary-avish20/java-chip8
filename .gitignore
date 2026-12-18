@@ -1,0 +1,14 @@
+# Java build artifacts
+*.class
+/out/
+/build/
+/target/
+
+# IDE files
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+
+ibm_logo.ch8
