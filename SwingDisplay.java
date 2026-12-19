@@ -4,8 +4,8 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 
 public class SwingDisplay extends JPanel {
-    private static final int CHIP8_WIDTH = 64;
-    private static final int CHIP8_HEIGHT = 32;
+    private static final int VIDEO_WIDTH = 64;
+    private static final int VIDEO_HEIGHT = 32;
     private static final int SCALE = 12; // 768 x 384 window
 
     // 1D framebuffer matching

@@ -78,21 +78,6 @@ public class app {
         Random r= new Random();
         rand_num = r.nextInt(256);
         return rand_num;
-        clear_screen();
-    }
-
-    private void execute_opcode(short case_opcode){
-        switch(case_opcode){
-            case 0x00E0: //Clear the display
-                clear_screen();
-                break;
-            case 0x00EE:// Return from a subroutine
-                --sp;
-                pc = stack[sp];
-                break;
-            // case 0x8xy4:
-            //create functions and understand the function pointer table implementation, rest is ready
-        }
     }
 
     public static void main(String[] args) {
