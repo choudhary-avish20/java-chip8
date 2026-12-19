@@ -1,363 +1,440 @@
+import java.util.Random;
+
 public class opcodes {
+    protected static final int MEMORY_SIZE = 4096;
+    protected static final int START_ADDRESS = 0x200;
+    protected static final int VIDEO_WIDTH = 64;
+    protected static final int VIDEO_HEIGHT = 32;
 
-    private void OP_00E0(){//Clear the display.
-        clear_screen();
+    protected int opcode;
+    protected final int[] memory = new int[MEMORY_SIZE];
+    protected final int[] registers = new int[16];
+    protected int index;
+    protected int pc;
+    protected final boolean[] gfx = new boolean[VIDEO_WIDTH * VIDEO_HEIGHT];
+    protected int delayTimer;
+    protected int soundTimer;
+    protected final int[] stack = new int[16];
+    protected int sp;
+    protected final boolean[] keypad = new boolean[16];
+    protected final Random random = new Random();
+
+    protected static final int[] CHIP8_FONT = {
+        0xF0, 0x90, 0x90, 0x90, 0xF0,
+        0x20, 0x60, 0x20, 0x20, 0x70,
+        0xF0, 0x10, 0xF0, 0x80, 0xF0,
+        0xF0, 0x10, 0xF0, 0x10, 0xF0,
+        0x90, 0x90, 0xF0, 0x10, 0x10,
+        0xF0, 0x80, 0xF0, 0x10, 0xF0,
+        0xF0, 0x80, 0xF0, 0x90, 0xF0,
+        0xF0, 0x10, 0x20, 0x40, 0x40,
+        0xF0, 0x90, 0xF0, 0x90, 0xF0,
+        0xF0, 0x90, 0xF0, 0x10, 0xF0,
+        0xF0, 0x90, 0xF0, 0x90, 0x90,
+        0xE0, 0x90, 0xE0, 0x90, 0xE0,
+        0xF0, 0x80, 0x80, 0x80, 0xF0,
+        0xE0, 0x90, 0x90, 0x90, 0xE0,
+        0xF0, 0x80, 0xF0, 0x80, 0xF0,
+        0xF0, 0x80, 0xF0, 0x80, 0x80
+    };
+
+    protected void initialize() {
+        opcode = 0;
+        pc = START_ADDRESS;
+        index = 0;
+        sp = 0;
+        delayTimer = 0;
+        soundTimer = 0;
+
+        java.util.Arrays.fill(memory, 0);
+        java.util.Arrays.fill(registers, 0);
+        java.util.Arrays.fill(gfx, false);
+        java.util.Arrays.fill(stack, 0);
+        java.util.Arrays.fill(keypad, false);
+
+        for (int i = 0; i < CHIP8_FONT.length; i++) {
+            memory[0x50 + i] = CHIP8_FONT[i];
+        }
     }
 
-    private void OP_00EE(){//Return from a subroutine.
-        --sp;
-        pc = stack[sp];
+    protected void executeCycle() {
+        if (pc < 0 || pc > MEMORY_SIZE - 2) {
+            return;
+        }
+
+        opcode = (memory[pc] << 8) | memory[pc + 1];
+        pc += 2;
+
+        switch (opcode & 0xF000) {
+            case 0x0000:
+                if (opcode == 0x00E0) {
+                    OP_00E0();
+                } else if (opcode == 0x00EE) {
+                    OP_00EE();
+                }
+                break;
+            case 0x1000:
+                OP_1nnn();
+                break;
+            case 0x2000:
+                OP_2nnn();
+                break;
+            case 0x3000:
+                OP_3xkk();
+                break;
+            case 0x4000:
+                OP_4xkk();
+                break;
+            case 0x5000:
+                OP_5xy0();
+                break;
+            case 0x6000:
+                OP_6xkk();
+                break;
+            case 0x7000:
+                OP_7xkk();
+                break;
+            case 0x8000:
+                switch (opcode & 0x000F) {
+                    case 0x0:
+                        OP_8xy0();
+                        break;
+                    case 0x1:
+                        OP_8xy1();
+                        break;
+                    case 0x2:
+                        OP_8xy2();
+                        break;
+                    case 0x3:
+                        OP_8xy3();
+                        break;
+                    case 0x4:
+                        OP_8xy4();
+                        break;
+                    case 0x5:
+                        OP_8xy5();
+                        break;
+                    case 0x6:
+                        OP_8xy6();
+                        break;
+                    case 0x7:
+                        OP_8xy7();
+                        break;
+                    case 0xE:
+                        OP_8xyE();
+                        break;
+                }
+                break;
+            case 0x9000:
+                OP_9xy0();
+                break;
+            case 0xA000:
+                OP_Annn();
+                break;
+            case 0xB000:
+                OP_Bnnn();
+                break;
+            case 0xC000:
+                OP_Cxkk();
+                break;
+            case 0xD000:
+                OP_Dxyn();
+                break;
+            case 0xE000:
+                if ((opcode & 0x00FF) == 0x9E) {
+                    OP_Ex9E();
+                } else if ((opcode & 0x00FF) == 0xA1) {
+                    OP_ExA1();
+                }
+                break;
+            case 0xF000:
+                switch (opcode & 0x00FF) {
+                    case 0x07:
+                        OP_Fx07();
+                        break;
+                    case 0x0A:
+                        OP_Fx0A();
+                        break;
+                    case 0x15:
+                        OP_Fx15();
+                        break;
+                    case 0x18:
+                        OP_Fx18();
+                        break;
+                    case 0x1E:
+                        OP_Fx1E();
+                        break;
+                    case 0x29:
+                        OP_Fx29();
+                        break;
+                    case 0x33:
+                        OP_Fx33();
+                        break;
+                    case 0x55:
+                        OP_Fx55();
+                        break;
+                    case 0x65:
+                        OP_Fx65();
+                        break;
+                }
+                break;
+        }
     }
 
-    private void OP_1nnn(){//Jump to location nnn.
-        int address = opcode & 0x0FFF;
-        pc = address;
+    protected void OP_00E0() {
+        java.util.Arrays.fill(gfx, false);
     }
 
-    private void OP_2nnn(){//Call subroutine at nnn.
-        int address = opcode & 0x0FFF;
+    protected void OP_00EE() {
+        if (sp > 0) {
+            sp--;
+            pc = stack[sp];
+        }
+    }
+
+    protected void OP_1nnn() {
+        pc = opcode & 0x0FFF;
+    }
+
+    protected void OP_2nnn() {
+        if (sp >= stack.length) {
+            return;
+        }
         stack[sp] = pc;
-        ++sp;
-        pc = address;
+        sp++;
+        pc = opcode & 0x0FFF;
     }
 
-    private void OP_3xkk(){//Skip next instruction if Vx = kk.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int byt = opcode & 0x00FF;
-
-        if (registers[Vx] == byt){
+    protected void OP_3xkk() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int byteValue = opcode & 0x00FF;
+        if (registers[vx] == byteValue) {
             pc += 2;
         }
     }
 
-    private void OP_4xkk(){//Skip next instruction if Vx != kk.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int byt = opcode & 0x00FF;
-        if (registers[Vx] != byt){
+    protected void OP_4xkk() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int byteValue = opcode & 0x00FF;
+        if (registers[vx] != byteValue) {
             pc += 2;
         }
     }
 
-    private void OP_5xy0(){//Skip next instruction if Vx = Vy.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-        if (registers[Vx] == registers[Vy]){
+    protected void OP_5xy0() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        if (registers[vx] == registers[vy]) {
             pc += 2;
         }
     }
 
-    private void OP_6xkk(){//Set Vx = kk.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int byt = opcode & 0x00FF;
-        registers[Vx] = byt;
+    protected void OP_6xkk() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[vx] = opcode & 0x00FF;
     }
 
-    private void OP_7xkk(){//Set Vx = Vx + kk.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int byt = opcode & 0x00FF;
-        registers[Vx] += byt;
+    protected void OP_7xkk() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[vx] = (registers[vx] + (opcode & 0x00FF)) & 0xFF;
     }
 
-    private void OP_8xy0(){//Set Vx = Vy.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-        registers[Vx] = registers[Vy];
+    protected void OP_8xy0() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[vx] = registers[vy];
     }
 
-    private void OP_8xy1(){//Set Vx = Vx OR Vy.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        in Vy = (opcode & 0x00F0) >>> 4;
-
-        registers[Vx] |= registers[Vy];
+    protected void OP_8xy1() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[vx] = (registers[vx] | registers[vy]) & 0xFF;
     }
 
-    private void OP_8xy2(){//Set Vx = Vx AND Vy.
-        uint8_t Vx = (opcode & 0x0F00) >>> 8;
-        uint8_t Vy = (opcode & 0x00F0) >>> 4;
-        registers[Vx] &= registers[Vy];
+    protected void OP_8xy2() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[vx] = (registers[vx] & registers[vy]) & 0xFF;
     }
 
-    void OP_8xy3(){//Set Vx = Vx XOR Vy.
-        uint8_t Vx = (opcode & 0x0F00) >>> 8;
-        uint8_t Vy = (opcode & 0x00F0) >>> 4;
-        registers[Vx] ^= registers[Vy];
+    protected void OP_8xy3() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[vx] = (registers[vx] ^ registers[vy]) & 0xFF;
     }
 
-    private void OP_8xy4(){
-        /*Set Vx = Vx + Vy, set VF = carry.
-        The values of Vx and Vy are added together. If the
-        result is greater than 8 bits (i.e., > 255,) VF is
-        set to 1, otherwise 0. Only the lowest 8 bits of the
-        result are kept, and stored in Vx. */
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-
-        int sum = registers[Vx] + registers[Vy];
-
-        if (sum > 255)
-        {
-            registers[0xF] = 1;
-        }
-        else
-        {
-            registers[0xF] = 0;
-        }
-
-        registers[Vx] = sum & 0xFF;
+    protected void OP_8xy4() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        int sum = registers[vx] + registers[vy];
+        registers[0xF] = sum > 255 ? 1 : 0;
+        registers[vx] = sum & 0xFF;
     }
 
-    private void OP_8xy5(){//Set Vx = Vx - Vy, set VF = NOT borrow.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-
-        if (registers[Vx] > registers[Vy])
-        {
-            registers[0xF] = 1;
-        }
-        else
-        {
-            registers[0xF] = 0;
-        }
-
-        registers[Vx] -= registers[Vy];
+    protected void OP_8xy5() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[0xF] = registers[vx] >= registers[vy] ? 1 : 0;
+        registers[vx] = (registers[vx] - registers[vy]) & 0xFF;
     }
 
-    private void OP_8xy6(){//Set Vx = Vx SHR 1.
-        uint8_t Vx = (opcode & 0x0F00) >>> 8;
-        // Save LSB in VF
-        registers[0xF] = (registers[Vx] & 0x1);
-        registers[Vx] >>>= 1;
+    protected void OP_8xy6() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[0xF] = registers[vx] & 0x1;
+        registers[vx] = (registers[vx] >>> 1) & 0xFF;
     }
 
-    private voidOP_8xy7(){//Set Vx = Vy - Vx, set VF = NOT borrow.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-
-        if (registers[Vy] > registers[Vx]){
-            registers[0xF] = 1;
-        }
-        else{
-            registers[0xF] = 0;
-        }
-        registers[Vx] = registers[Vy] - registers[Vx];
+    protected void OP_8xy7() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        registers[0xF] = registers[vy] >= registers[vx] ? 1 : 0;
+        registers[vx] = (registers[vy] - registers[vx]) & 0xFF;
     }
 
-    private void OP_8xyE(){//Set Vx = Vx SHL 1.
-        uint8_t Vx = (opcode & 0x0F00) >>> 8;
-        // Save MSB in VF
-        registers[0xF] = (registers[Vx] & 0x80) >>> 7;
-        registers[Vx] <<= 1;
+    protected void OP_8xyE() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[0xF] = (registers[vx] & 0x80) >>> 7;
+        registers[vx] = (registers[vx] << 1) & 0xFF;
     }
 
-    private void OP_9xy0(){//Skip next instruction if Vx != Vy.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int Vy = (opcode & 0x00F0) >>> 4;
-
-        if (registers[Vx] != registers[Vy]){
+    protected void OP_9xy0() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        if (registers[vx] != registers[vy]) {
             pc += 2;
         }
     }
 
-    private void OP_Annn(){//set I = nnn
-        uint16_t address = opcode & 0x0FFF;
-        index = address;
+    protected void OP_Annn() {
+        index = opcode & 0x0FFF;
     }
 
-    private void OP_Bnnn(){//Jump to location nnn + V0.
-        uint16_t address = opcode & 0x0FFF;
-        pc = registers[0] + address;
+    protected void OP_Bnnn() {
+        pc = (opcode & 0x0FFF) + registers[0];
     }
 
-    private void OP_Cxkk(){//set Vx = random byte AND kk
-        uint8_t Vx = (opcode & 0x0F00) >>> 8;
-        uint8_t byt = opcode & 0x00FF;
-
-        registers[Vx] = rng & byt;
+    protected void OP_Cxkk() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[vx] = random.nextInt(256) & (opcode & 0x00FF);
     }
 
-    private void OP_Dxyn(){
-	int Vx = (opcode & 0x0F00) >>> 8;
-	int Vy = (opcode & 0x00F0) >>> 4;
-	int height = opcode & 0x000F;
+    protected void OP_Dxyn() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int vy = (opcode & 0x00F0) >>> 4;
+        int height = opcode & 0x000F;
+        int xPos = registers[vx] % VIDEO_WIDTH;
+        int yPos = registers[vy] % VIDEO_HEIGHT;
+        registers[0xF] = 0;
 
-	// Wrap if going beyond screen boundaries
-	int xPos = registers[Vx] % VIDEO_WIDTH;
-	int yPos = registers[Vy] % VIDEO_HEIGHT;
-
-	registers[0xF] = 0;
-
-	for (int row = 0; row < height; ++row)
-	{
-		int spriteByte = memory[index + row];
-
-		for (int col = 0; col < 8; ++col)
-		{
-            int spritePixel = spriteByte & (0x80 >>> col);
-            // Clip pixels past the right/bottom edges to prevent ArrayIndexOutOfBoundsException
-            int x = xPos + col;
-            int y = yPos + row;
-            if (x >= VIDEO_WIDTH || y >= VIDEO_HEIGHT) {
+        for (int row = 0; row < height; row++) {
+            int spriteAddress = index + row;
+            if (spriteAddress < 0 || spriteAddress >= MEMORY_SIZE) {
                 continue;
             }
-            int screenIndex = y * VIDEO_WIDTH + x;
-			// Sprite pixel is on
-			if (spritePixel != 0){
-				// Screen pixel also on - collision
-				if (video[screenPixel] == 0xFFFFFFFF)
-				{
-					registers[0xF] = 1;
-				}
+            int spriteByte = memory[spriteAddress];
 
-				// Effectively XOR with the sprite pixel
-				video[screenPixel] ^= 0xFFFFFFFF;
-			}
-		}
-	}
-}
+            for (int col = 0; col < 8; col++) {
+                if ((spriteByte & (0x80 >>> col)) == 0) {
+                    continue;
+                }
+                int x = (xPos + col) % VIDEO_WIDTH;
+                int y = (yPos + row) % VIDEO_HEIGHT;
+                int screenIndex = y * VIDEO_WIDTH + x;
+                if (gfx[screenIndex]) {
+                    registers[0xF] = 1;
+                }
+                gfx[screenIndex] = !gfx[screenIndex];
+            }
+        }
+    }
 
-    private void OP_Ex9E(){//Skip next instruction if key with the value of Vx is pressed.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int key = registers[Vx];
-        if (keypad[key]){
+    protected void OP_Ex9E() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int key = registers[vx] & 0xFF;
+        if (key < 16 && keypad[key]) {
             pc += 2;
         }
     }
 
-    private void OP_ExA1(){//Skip next instruction if key with the value of Vx is not pressed
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int key = registers[Vx];
-        if (!keypad[key]){
+    protected void OP_ExA1() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int key = registers[vx] & 0xFF;
+        if (key >= 16 || !keypad[key]) {
             pc += 2;
         }
     }
 
-    private void OP_Fx07(){//Set Vx = delay timer value.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        registers[Vx] = delayTimer;
+    protected void OP_Fx07() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        registers[vx] = delayTimer;
     }
 
-    private void OP_Fx0A(){//Wait for a key press, store the value of the key in Vx.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        if (keypad[0])
-        {
-            registers[Vx] = 0;
+    protected void OP_Fx0A() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        for (int key = 0; key < keypad.length; key++) {
+            if (keypad[key]) {
+                registers[vx] = key;
+                return;
+            }
         }
-        else if (keypad[1])
-        {
-            registers[Vx] = 1;
-        }
-        else if (keypad[2])
-        {
-            registers[Vx] = 2;
-        }
-        else if (keypad[3])
-        {
-            registers[Vx] = 3;
-        }
-        else if (keypad[4])
-        {
-            registers[Vx] = 4;
-        }
-        else if (keypad[5])
-        {
-            registers[Vx] = 5;
-        }
-        else if (keypad[6])
-        {
-            registers[Vx] = 6;
-        }
-        else if (keypad[7])
-        {
-            registers[Vx] = 7;
-        }
-        else if (keypad[8])
-        {
-            registers[Vx] = 8;
-        }
-        else if (keypad[9])
-        {
-            registers[Vx] = 9;
-        }
-        else if (keypad[10])
-        {
-            registers[Vx] = 10;
-        }
-        else if (keypad[11])
-        {
-            registers[Vx] = 11;
-        }
-        else if (keypad[12])
-        {
-            registers[Vx] = 12;
-        }
-        else if (keypad[13])
-        {
-            registers[Vx] = 13;
-        }
-        else if (keypad[14])
-        {
-            registers[Vx] = 14;
-        }
-        else if (keypad[15])
-        {
-            registers[Vx] = 15;
-        }
-        else
-        {
-            pc -= 2;
-        }
+        pc -= 2;
     }
 
-    private void OP_Fx15(){//Set delay timer = Vx.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        delayTimer = registers[Vx];
+    protected void OP_Fx15() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        delayTimer = registers[vx];
     }
 
-    private void OP_Fx18(){// set sound timer
-        int Vx = (opcode & 0x0F00) >>> 8;
-        soundTimer = registers[Vx];
+    protected void OP_Fx18() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        soundTimer = registers[vx];
     }
 
-    private void OP_Fx1E(){// set I = I + Vx
-        int Vx = (opcode & 0x0F00) >>> 8;
-        index += registers[Vx];
+    protected void OP_Fx1E() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        index += registers[vx];
     }
 
-    private void OP_Fx29(){//Set I = location of sprite for digit Vx.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int digit = registers[Vx];
+    protected void OP_Fx29() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int digit = registers[vx] & 0x0F;
         index = 0x50 + (5 * digit);
     }
 
-    private void OP_Fx33(){//Store BCD representation of Vx in memory locations I, I+1, and I+2.
-        int Vx = (opcode & 0x0F00) >>> 8;
-        int value = registers[Vx];
-
-        // Ones-place
-        memory[index + 2] = value % 10;
-        value /= 10;
-
-        // Tens-place
-        memory[index + 1] = value % 10;
-        value /= 10;
-
-        // Hundreds-place
-        memory[index] = value % 10;
-    }
-
-    private void OP_Fx55(){//Fx55 - LD [I], Vx
-        int Vx = (opcode & 0x0F00) >>> 8;
-
-        for (int i = 0; i <= Vx; ++i){
-            memory[index + i] = registers[i];
+    protected void OP_Fx33() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        int value = registers[vx] & 0xFF;
+        if (index >= 0 && index + 2 < MEMORY_SIZE) {
+            memory[index] = value / 100;
+            memory[index + 1] = (value / 10) % 10;
+            memory[index + 2] = value % 10;
         }
     }
 
-    private void OP_Fx65(){//Read registers V0 through Vx from memory starting at location I.
-        int Vx = (opcode & 0x0F00) >>> 8;
+    protected void OP_Fx55() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        for (int i = 0; i <= vx; i++) {
+            if (index + i < MEMORY_SIZE) {
+                memory[index + i] = registers[i] & 0xFF;
+            }
+        }
+    }
 
-        for (int i = 0; i <= Vx; ++i){
-            registers[i] = memory[index + i];
+    protected void OP_Fx65() {
+        int vx = (opcode & 0x0F00) >>> 8;
+        for (int i = 0; i <= vx; i++) {
+            if (index + i < MEMORY_SIZE) {
+                registers[i] = memory[index + i] & 0xFF;
+            }
+        }
+    }
+
+    protected void tickTimers() {
+        if (delayTimer > 0) {
+            delayTimer--;
+        }
+        if (soundTimer > 0) {
+            soundTimer--;
         }
     }
 }
