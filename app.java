@@ -20,7 +20,7 @@ public class app extends opcodes {
         SwingUtilities.invokeLater(() -> {
             app emulator = new app();
             emulator.initialize();
-            emulator.loadROM("IBM_Logo.ch8");
+            emulator.loadROM("roms/r3");
 
             JFrame frame = new JFrame("CHIP-8 Emulator");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
